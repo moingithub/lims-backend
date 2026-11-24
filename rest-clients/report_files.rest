@@ -2,6 +2,14 @@
 GET {{baseUrl}}/report_files
 Authorization: Bearer {{authToken}}
 
+### List report files — unsent only
+GET {{baseUrl}}/report_files?report_sent=false
+Authorization: Bearer {{authToken}}
+
+### List report files — sent only
+GET {{baseUrl}}/report_files?report_sent=true
+Authorization: Bearer {{authToken}}
+
 ### Update report prep fields on sample check-in (returns report_file_list row)
 PATCH {{baseUrl}}/report_files/1
 Authorization: Bearer {{authToken}}

@@ -14,6 +14,10 @@ Authorization: Bearer {{authToken}}
 GET {{baseUrl}}/sample_checkin/workorders?status=Pending
 Authorization: Bearer {{authToken}}
 
+### List work orders with unsent reports only (metrics from unsent lines)
+GET {{baseUrl}}/sample_checkin/workorders?report_sent=false
+Authorization: Bearer {{authToken}}
+
 ### Get work order for edit by work order number
 GET {{baseUrl}}/sample_checkin/workorders/by-number/WO-004169
 Authorization: Bearer {{authToken}}

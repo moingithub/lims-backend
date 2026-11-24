@@ -163,6 +163,14 @@ function parseReportSentBody(body) {
   return { error: "report_sent must be true or false" };
 }
 
+function parseReportSentQuery(value) {
+  if (value === undefined) return undefined;
+  const normalized = String(value).trim().toLowerCase();
+  if (normalized === "true") return true;
+  if (normalized === "false") return false;
+  return { error: "report_sent must be true or false" };
+}
+
 async function respondReportFileListRow(res, sampleCheckinId) {
   const row = await prisma.report_file_list.findFirst({
     where: { sample_checkin_id: sampleCheckinId },
@@ -177,9 +185,17 @@ async function respondReportFileListRow(res, sampleCheckinId) {
 
 router.get("/", authorize("sample_checkin"), async (req, res) => {
   try {
+    const reportSentFilter = parseReportSentQuery(req.query.report_sent);
+    if (reportSentFilter && typeof reportSentFilter === "object") {
+      return res.status(400).json({ error: reportSentFilter.error });
+    }
+
     const where = {};
     if (isCustomerWithCompany(req)) {
       where.company_id = Number(req.user.company_id);
+    }
+    if (reportSentFilter === true || reportSentFilter === false) {
+      where.report_sent = reportSentFilter;
     }
 
     const rows = await prisma.report_file_list.findMany({

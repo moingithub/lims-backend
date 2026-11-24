@@ -291,9 +291,36 @@ router.get("/", async (req, res) => {
   }
 });
 
+function parseWorkordersReportSentQuery(value) {
+  if (value === undefined) return undefined;
+  const normalized = String(value).trim().toLowerCase();
+  if (normalized === "true") return true;
+  if (normalized === "false") return false;
+  return { error: "report_sent must be true or false" };
+}
+
+function workOrderKey(row) {
+  return row.work_order_number ?? `__no_work_order_${row.id}`;
+}
+
+function lineAmount(row, toNumber) {
+  const baseRate = row.rushed
+    ? toNumber(row.analysis_pricing?.rushed_rate)
+    : toNumber(row.analysis_pricing?.standard_rate);
+  const sampleFee = toNumber(row.analysis_pricing?.sample_fee);
+  return baseRate + sampleFee;
+}
+
 // List work orders derived from sample check-ins
 router.get("/workorders", async (req, res) => {
   try {
+    const reportSentFilter = parseWorkordersReportSentQuery(
+      req.query.report_sent,
+    );
+    if (reportSentFilter && reportSentFilter.error) {
+      return res.status(400).json({ error: reportSentFilter.error });
+    }
+
     const where = {};
     if (isCustomerWithCompany(req)) {
       where.company_id = Number(req.user.company_id);
@@ -303,27 +330,23 @@ router.get("/workorders", async (req, res) => {
     }
     if (req.query.status) where.status = String(req.query.status);
 
-    const rows = await prisma.sample_checkin.findMany({
-      where,
-      orderBy: { created_at: "desc" },
-      select: {
-        id: true,
-        work_order_number: true,
-        well_name: true,
-        meter_number: true,
-        created_at: true,
-        status: true,
-        cylinder_number: true,
-        rushed: true,
-        company_id: true,
-        company: { select: { name: true } },
-        analysis_pricing: {
-          select: { standard_rate: true, rushed_rate: true, sample_fee: true },
-        },
+    const workorderSelect = {
+      id: true,
+      work_order_number: true,
+      well_name: true,
+      meter_number: true,
+      created_at: true,
+      status: true,
+      cylinder_number: true,
+      rushed: true,
+      report_sent: true,
+      company_id: true,
+      company: { select: { name: true } },
+      analysis_pricing: {
+        select: { standard_rate: true, rushed_rate: true, sample_fee: true },
       },
-    });
+    };
 
-    const now = new Date();
     const toNumber = (v) => {
       if (v == null) return 0;
       if (typeof v === "object" && typeof v.toNumber === "function")
@@ -331,21 +354,53 @@ router.get("/workorders", async (req, res) => {
       return Number(v);
     };
 
+    let rows;
+    if (reportSentFilter === false) {
+      const allRows = await prisma.sample_checkin.findMany({
+        where,
+        select: workorderSelect,
+      });
+      const unsentRows = allRows.filter((r) => r.report_sent === false);
+      const workOrdersWithUnsent = new Set(
+        unsentRows.map((r) => workOrderKey(r)),
+      );
+      rows = unsentRows.filter((r) => workOrdersWithUnsent.has(workOrderKey(r)));
+      rows.sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      );
+    } else {
+      if (reportSentFilter === true) {
+        where.report_sent = true;
+      }
+      rows = await prisma.sample_checkin.findMany({
+        where,
+        orderBy: { created_at: "desc" },
+        select: workorderSelect,
+      });
+    }
+
+    const now = new Date();
     const workOrderCounts = rows.reduce((acc, r) => {
-      const key = r.work_order_number ?? `__no_work_order_${r.id}`;
+      const key = workOrderKey(r);
       acc.set(key, (acc.get(key) || 0) + 1);
+      return acc;
+    }, new Map());
+
+    const workOrderAmounts = rows.reduce((acc, r) => {
+      const key = workOrderKey(r);
+      const amount = lineAmount(r, toNumber);
+      acc.set(key, (acc.get(key) || 0) + amount);
       return acc;
     }, new Map());
 
     // For each row, if work_order_number exists, check workorder_headers for status
     const list = await Promise.all(
       rows.map(async (r) => {
-        const workOrderKey = r.work_order_number ?? `__no_work_order_${r.id}`;
-        const baseRate = r.rushed
-          ? toNumber(r.analysis_pricing?.rushed_rate)
-          : toNumber(r.analysis_pricing?.standard_rate);
-        const sampleFee = toNumber(r.analysis_pricing?.sample_fee);
-        const amount = baseRate + sampleFee;
+        const key = workOrderKey(r);
+        const amount =
+          reportSentFilter === false
+            ? workOrderAmounts.get(key) ?? 0
+            : lineAmount(r, toNumber);
         const pendingSince = Math.max(
           0,
           Math.floor(
@@ -378,9 +433,10 @@ router.get("/workorders", async (req, res) => {
           meter_number: r.meter_number ?? null,
           date: r.created_at,
           pending_since: pendingSince,
-          cylinders: workOrderCounts.get(workOrderKey) ?? 0,
+          cylinders: workOrderCounts.get(key) ?? 0,
           amount,
           status,
+          report_sent: r.report_sent,
         };
       }),
     );
