@@ -1671,6 +1671,17 @@ router.delete("/:id", authorize("sample_checkin"), async (req, res) => {
       if (Number(existing.company_id) !== Number(req.user.company_id))
         return res.status(403).json({ error: "Forbidden" });
     }
+    if (existing.report_sent === true) {
+      return res.status(409).json({
+        error:
+          "Sample check-in cannot be deleted after the report has been sent.",
+      });
+    }
+    if (String(existing.status || "").trim() !== "Pending") {
+      return res.status(409).json({
+        error: "Sample check-in can only be deleted when status is Pending.",
+      });
+    }
     await prisma.sample_checkin.delete({ where: { id } });
     return res.json({ message: "Sample check-in deleted" });
   } catch (err) {

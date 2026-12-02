@@ -186,7 +186,7 @@ Content-Type: application/json
 }
 
 
-### Delete sample check-in
+### Delete sample check-in (requires status Pending and report_sent false)
 DELETE {{baseUrl}}/sample_checkin/2
 Authorization: Bearer {{authToken}}
 
