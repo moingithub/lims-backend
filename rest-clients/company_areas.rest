@@ -20,7 +20,7 @@ Content-Type: application/json
 }
 
 ### Get company area by id
-GET {{baseUrl}}/company_areas/2
+GET {{baseUrl}}/company_areas/3
 Authorization: Bearer {{authToken}}
 
 ### Update company area

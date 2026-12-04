@@ -26,10 +26,25 @@ router.get("/", async (req, res) => {
     if (isCustomerWithCompany(req)) {
       where.company_id = Number(req.user.company_id);
     }
-    const list = await prisma.company_contacts.findMany({
+    const rows = await prisma.company_contacts.findMany({
       where,
-      orderBy: [{ name: "asc" }, { id: "asc" }],
+      orderBy: [
+        { company: { name: "asc" } },
+        { company_area: { area: "asc" } },
+        { name: "asc" },
+        { id: "asc" },
+      ],
+      include: {
+        company: { select: { code: true, name: true } },
+        company_area: { select: { area: true } },
+      },
     });
+    const list = rows.map(({ company, company_area, ...contact }) => ({
+      ...contact,
+      company_code: company?.code ?? null,
+      company_name: company?.name ?? null,
+      area: company_area?.area ?? null,
+    }));
     return res.json(list);
   } catch (err) {
     return res.status(500).json({ error: "Failed to fetch company contacts" });

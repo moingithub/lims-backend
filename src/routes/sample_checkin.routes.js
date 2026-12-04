@@ -342,6 +342,8 @@ router.get("/workorders", async (req, res) => {
       report_sent: true,
       company_id: true,
       company: { select: { name: true } },
+      company_area: { select: { area: true } },
+      company_contact: { select: { name: true } },
       analysis_pricing: {
         select: { standard_rate: true, rushed_rate: true, sample_fee: true },
       },
@@ -429,6 +431,8 @@ router.get("/workorders", async (req, res) => {
           work_order_number: r.work_order_number ?? null,
           company_id: r.company_id ?? null,
           company: r.company?.name ?? null,
+          area: r.company_area?.area ?? null,
+          contact_name: r.company_contact?.name ?? null,
           well_name: r.well_name ?? null,
           meter_number: r.meter_number ?? null,
           date: r.created_at,
