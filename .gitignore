@@ -5,3 +5,5 @@ Code-Optimization.txt
 dbNotes.txt
 uploads/ocr/*
 !uploads/ocr/.gitkeep
+uploads/customer_reports/*
+!uploads/customer_reports/.gitkeep

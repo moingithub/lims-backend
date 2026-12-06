@@ -51,8 +51,6 @@ const DEFAULT_MODULE_NAMES = [
   "cylinder_master",
   "company_master",
   "contacts",
-  "import_machine_report",
-  "import_user_report",
   "gas_component_master",
   "cylinder_inventory",
   "analysis_reports",

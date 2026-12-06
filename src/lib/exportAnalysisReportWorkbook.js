@@ -8,8 +8,7 @@ const TEMPLATE_PATH = path.join(
   __dirname,
   "..",
   "..",
-  "uploads",
-  "user_reports",
+  "report_templates",
   "Import Report Template-V2.xlsx",
 );
 

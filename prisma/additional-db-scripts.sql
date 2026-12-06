@@ -115,7 +115,10 @@ SELECT
 	sc.analyzed_by,
 	sc.effective_start_date,
 	sc.effective_end_date,
-	sc.report_sent
+	sc.report_sent,
+	sc.customer_report_stored_file_name,
+	sc.customer_report_original_file_name,
+	sc.customer_report_uploaded_at
 FROM sample_checkin sc
 LEFT JOIN companies c
     ON c.id = sc.company_id

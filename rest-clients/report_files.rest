@@ -44,3 +44,29 @@ Content-Type: application/json
   "sample_checkin": 1,
   "report_template_name": "GA 2261 Report Release 2.1.xlsx"
 }
+
+### Upload customer report (.xlsx) for sample check-in
+# Requires migration 20261206120000_sample_checkin_customer_report + server restart after prisma generate.
+# Field name must be "file". Re-login if authToken expired.
+POST {{baseUrl}}/report_files/1/customer_report/upload
+Authorization: Bearer {{authToken}}
+Content-Type: multipart/form-data; boundary=----FormBoundary
+
+------FormBoundary
+Content-Disposition: form-data; name="file"; filename="1784691694016-Excel-Report-001.xlsx"
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+
+< E:/LIMS/lims-backend/report_templates/GA 2261 Report Release 2.1.xlsx
+------FormBoundary--
+
+### Download customer report (friendly filename via Content-Disposition)
+GET {{baseUrl}}/report_files/1/customer_report/download
+Authorization: Bearer {{authToken}}
+
+### Delete uploaded customer report (file + DB metadata; returns report_file_list row)
+DELETE {{baseUrl}}/report_files/1/customer_report
+Authorization: Bearer {{authToken}}
+
+### Or fetch same file via static URL (from upload response "path")
+# GET {{baseUrl}}/uploads/customer_reports/1-1796123456789-report.xlsx
+# Authorization: Bearer {{authToken}}

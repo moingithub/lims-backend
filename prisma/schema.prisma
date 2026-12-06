@@ -268,6 +268,10 @@ model sample_checkin {
   work_order_number        String?
   status                   String
   report_sent              Boolean                 @default(false)
+  customer_report_stored_file_name   String?
+  customer_report_original_file_name String?
+  customer_report_uploaded_at        DateTime?
+  customer_report_uploaded_by_id     Int?
   standard_rate            Decimal                 @default(0) @db.Decimal(12, 2)
   applied_rate             Decimal                 @default(0) @db.Decimal(12, 2)
   sample_fee               Decimal                 @default(0) @db.Decimal(12, 2)
@@ -530,4 +534,7 @@ view report_file_list {
   effective_start_date     DateTime? @db.Date
   effective_end_date       DateTime? @db.Date
   report_sent              Boolean?
+  customer_report_stored_file_name   String?
+  customer_report_original_file_name String?
+  customer_report_uploaded_at        DateTime?
 }

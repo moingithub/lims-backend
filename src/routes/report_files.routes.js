@@ -1,6 +1,7 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
+const multer = require("multer");
 const { prisma, prismaErrorDetail, buildAnalysisReportDownloadFileName } = require("../lib/common");
 const {
   createAnalysisReportWorkbook,
@@ -17,6 +18,71 @@ const TEMPLATE_DIRECTORY = path.resolve(
 );
 const EXCEL_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const CUSTOMER_REPORT_UPLOAD_DIR = path.resolve(
+  __dirname,
+  "..",
+  "..",
+  "uploads",
+  "customer_reports",
+);
+const CUSTOMER_REPORT_MAX_BYTES = 15 * 1024 * 1024;
+
+if (!fs.existsSync(CUSTOMER_REPORT_UPLOAD_DIR)) {
+  fs.mkdirSync(CUSTOMER_REPORT_UPLOAD_DIR, { recursive: true });
+}
+
+function sanitizeCustomerReportBasename(originalName) {
+  const base = path.basename(String(originalName || "report.xlsx"));
+  const trimmed = base.replace(/[^\w.\-()+ ]/g, "_").trim();
+  return trimmed || "report.xlsx";
+}
+
+function customerReportPublicPath(storedFileName) {
+  const base = path.basename(String(storedFileName || ""));
+  if (!base) return null;
+  return `/api/uploads/customer_reports/${encodeURIComponent(base)}`;
+}
+
+function resolveStoredCustomerReportPath(storedFileName) {
+  const base = path.basename(String(storedFileName || ""));
+  if (!base) return null;
+  const full = path.resolve(CUSTOMER_REPORT_UPLOAD_DIR, base);
+  if (path.dirname(full) !== CUSTOMER_REPORT_UPLOAD_DIR) return null;
+  return full;
+}
+
+async function unlinkIfExists(filePath) {
+  if (!filePath) return;
+  try {
+    await fs.promises.unlink(filePath);
+  } catch (err) {
+    if (err?.code !== "ENOENT") throw err;
+  }
+}
+
+const customerReportUpload = multer({
+  storage: multer.diskStorage({
+    destination: CUSTOMER_REPORT_UPLOAD_DIR,
+    filename: (req, file, cb) => {
+      const id = Number(req.params.sample_checkin_id);
+      const prefix =
+        Number.isInteger(id) && id > 0 ? `${id}-` : "";
+      cb(
+        null,
+        `${prefix}${Date.now()}-${sanitizeCustomerReportBasename(file.originalname)}`,
+      );
+    },
+  }),
+  limits: { fileSize: CUSTOMER_REPORT_MAX_BYTES },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ext === ".xlsx" || file.mimetype === EXCEL_CONTENT_TYPE) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only .xlsx files are allowed"), false);
+    }
+  },
+});
 
 function isCustomerWithCompany(req) {
   return (
@@ -215,6 +281,213 @@ router.get("/", authorize("sample_checkin"), async (req, res) => {
     });
   }
 });
+
+router.post(
+  "/:sample_checkin_id/customer_report/upload",
+  authorize("sample_checkin"),
+  customerReportUpload.single("file"),
+  async (req, res) => {
+    const sampleCheckinId = Number(req.params.sample_checkin_id);
+    if (!Number.isInteger(sampleCheckinId) || sampleCheckinId <= 0) {
+      if (req.file?.path) await unlinkIfExists(req.file.path);
+      return res.status(400).json({ error: "Invalid sample_checkin_id" });
+    }
+    if (!req.user?.userId) {
+      if (req.file?.path) await unlinkIfExists(req.file.path);
+      return res.status(401).json({ error: "Login required" });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: "File is required" });
+    }
+
+    const storedFileName = path.basename(
+      req.file.filename || req.file.path || "",
+    );
+    if (!storedFileName) {
+      await unlinkIfExists(req.file.path);
+      return res.status(400).json({ error: "Invalid uploaded file name" });
+    }
+    const originalFileName = sanitizeCustomerReportBasename(
+      req.file.originalname,
+    );
+
+    try {
+      const access = await assertSampleCheckinAccess(req, sampleCheckinId, {
+        customer_report_stored_file_name: true,
+      });
+      if (access.error) {
+        await unlinkIfExists(req.file.path);
+        return res
+          .status(access.error.status)
+          .json(access.error.body);
+      }
+
+      const previousStored =
+        access.existing.customer_report_stored_file_name ?? null;
+      const uploadedAt = new Date();
+
+      await prisma.sample_checkin.update({
+        where: { id: sampleCheckinId },
+        data: {
+          customer_report_stored_file_name: storedFileName,
+          customer_report_original_file_name: originalFileName,
+          customer_report_uploaded_at: uploadedAt,
+          customer_report_uploaded_by_id: Number(req.user.userId),
+        },
+      });
+
+      if (previousStored && previousStored !== storedFileName) {
+        await unlinkIfExists(
+          resolveStoredCustomerReportPath(previousStored),
+        );
+      }
+
+      return res.status(201).json({
+        sample_checkin_id: sampleCheckinId,
+        stored_file_name: storedFileName,
+        original_file_name: originalFileName,
+        uploaded_at: uploadedAt,
+        path: customerReportPublicPath(storedFileName),
+      });
+    } catch (err) {
+      await unlinkIfExists(req.file.path);
+      logger.error("Failed to upload customer report", {
+        message: err?.message,
+        sampleCheckinId,
+      });
+      const isProd = process.env.NODE_ENV === "production";
+      return res.status(500).json({
+        error: "Failed to upload customer report",
+        detail:
+          prismaErrorDetail(err) ?? (!isProd ? err?.message : undefined),
+      });
+    }
+  },
+);
+
+router.get(
+  "/:sample_checkin_id/customer_report/download",
+  authorize("sample_checkin"),
+  async (req, res) => {
+    const sampleCheckinId = Number(req.params.sample_checkin_id);
+    if (!Number.isInteger(sampleCheckinId) || sampleCheckinId <= 0) {
+      return res.status(400).json({ error: "Invalid sample_checkin_id" });
+    }
+
+    try {
+      const access = await assertSampleCheckinAccess(req, sampleCheckinId, {
+        customer_report_stored_file_name: true,
+        customer_report_original_file_name: true,
+        analysis_number: true,
+        well_name: true,
+        meter_number: true,
+        sample_date: true,
+      });
+      if (access.error) {
+        return res
+          .status(access.error.status)
+          .json(access.error.body);
+      }
+
+      const stored = access.existing.customer_report_stored_file_name;
+      if (!stored) {
+        return res.status(404).json({
+          error: "No customer report file uploaded for this sample check-in",
+        });
+      }
+
+      const filePath = resolveStoredCustomerReportPath(stored);
+      if (!filePath) {
+        return res.status(404).json({ error: "Invalid stored file name" });
+      }
+
+      try {
+        await fs.promises.access(filePath, fs.constants.R_OK);
+      } catch (err) {
+        if (err.code === "ENOENT") {
+          return res.status(404).json({ error: "Stored file not found" });
+        }
+        throw err;
+      }
+
+      const downloadName =
+        access.existing.customer_report_original_file_name ||
+        buildAnalysisReportDownloadFileName(access.existing);
+
+      return res.download(filePath, downloadName, (err) => {
+        if (err && !res.headersSent) {
+          return res.status(500).json({
+            error: "Failed to download customer report",
+            detail: prismaErrorDetail(err),
+          });
+        }
+      });
+    } catch (err) {
+      logger.error("Failed to download customer report", {
+        message: err?.message,
+        sampleCheckinId,
+      });
+      return res.status(500).json({
+        error: "Failed to download customer report",
+        detail: prismaErrorDetail(err),
+      });
+    }
+  },
+);
+
+router.delete(
+  "/:sample_checkin_id/customer_report",
+  authorize("sample_checkin"),
+  async (req, res) => {
+    const sampleCheckinId = Number(req.params.sample_checkin_id);
+    if (!Number.isInteger(sampleCheckinId) || sampleCheckinId <= 0) {
+      return res.status(400).json({ error: "Invalid sample_checkin_id" });
+    }
+
+    try {
+      const access = await assertSampleCheckinAccess(req, sampleCheckinId, {
+        customer_report_stored_file_name: true,
+      });
+      if (access.error) {
+        return res
+          .status(access.error.status)
+          .json(access.error.body);
+      }
+
+      const stored = access.existing.customer_report_stored_file_name;
+      if (!stored) {
+        return res.status(404).json({
+          error: "No customer report file uploaded for this sample check-in",
+        });
+      }
+
+      await unlinkIfExists(resolveStoredCustomerReportPath(stored));
+
+      await prisma.sample_checkin.update({
+        where: { id: sampleCheckinId },
+        data: {
+          customer_report_stored_file_name: null,
+          customer_report_original_file_name: null,
+          customer_report_uploaded_at: null,
+          customer_report_uploaded_by_id: null,
+        },
+      });
+
+      return respondReportFileListRow(res, sampleCheckinId);
+    } catch (err) {
+      logger.error("Failed to delete customer report", {
+        message: err?.message,
+        sampleCheckinId,
+      });
+      const isProd = process.env.NODE_ENV === "production";
+      return res.status(500).json({
+        error: "Failed to delete customer report",
+        detail:
+          prismaErrorDetail(err) ?? (!isProd ? err?.message : undefined),
+      });
+    }
+  },
+);
 
 router.patch(
   "/:sample_checkin_id/report_sent",
