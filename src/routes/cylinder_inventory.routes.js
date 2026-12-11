@@ -26,10 +26,17 @@ router.get("/", async (req, res) => {
       where: { is_returned: false },
     });
 
-    const companies = await prisma.companies.findMany();
+    const [companies, contacts] = await Promise.all([
+      prisma.companies.findMany(),
+      prisma.company_contacts.findMany({ select: { id: true, name: true } }),
+    ]);
     const companyMap = {};
     companies.forEach((c) => {
       companyMap[c.id] = c;
+    });
+    const contactMap = {};
+    contacts.forEach((ct) => {
+      contactMap[ct.id] = ct;
     });
 
     const checkoutMap = {};
@@ -41,6 +48,7 @@ router.get("/", async (req, res) => {
     const result = cylinders.map((cyl) => {
       const checkout = checkoutMap[cyl.id];
       let issued_to = "";
+      let contact_name = "";
       let since_days = "";
       let email = "";
       let status = normalizeInventoryStatus(cyl.status);
@@ -48,6 +56,8 @@ router.get("/", async (req, res) => {
         const company = companyMap[checkout.company_id];
         issued_to = company ? company.name : "";
         email = company ? company.email || "" : "";
+        const contact = contactMap[checkout.company_contact_id];
+        contact_name = contact?.name ?? "";
         status = "Checked Out";
         since_days = Math.floor(
           (now - checkout.created_at) / (1000 * 60 * 60 * 24),
@@ -59,6 +69,7 @@ router.get("/", async (req, res) => {
         cylinder_type: cyl.cylinder_type,
         status,
         issued_to,
+        contact_name,
         since_days,
         email,
       };

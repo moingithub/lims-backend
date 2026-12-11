@@ -9,7 +9,7 @@
   "rest-client.environmentVariables": {
     "local": {
       "baseUrl": "http://localhost:4000/api",
-      "authToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOjEsInJvbGVfaWQiOjEsImNvbXBhbnlfaWQiOjEsImlhdCI6MTc5NjU3NzM5NiwiZXhwIjoxNzk2NjA2MTk2fQ.zfRNmhPhdrZuet9JXtOD0uowBrgvF_ppC0bo1j7Gc4E"
+      "authToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOjEsInJvbGVfaWQiOjEsImNvbXBhbnlfaWQiOjEsImlhdCI6MTc5Njk1MzU3MCwiZXhwIjoxNzk2OTgyMzcwfQ.hRqXLgOyIFCwUknTliu9qirKkKt_FQVKfyjb4OxYoIQ"
     },
     "demo": {
       "baseUrl": "http://47.29.134.42:5000/api",

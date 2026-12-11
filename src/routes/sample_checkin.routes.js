@@ -19,6 +19,7 @@ const {
 } = require("../lib/common");
 const authorize = require("../middleware/authorize");
 const logger = require("../lib/logger");
+const { error } = require("console");
 
 function parseOptionalFloat(value) {
   if (value === undefined || value === null || value === "") return null;
@@ -366,9 +367,12 @@ router.get("/workorders", async (req, res) => {
       const workOrdersWithUnsent = new Set(
         unsentRows.map((r) => workOrderKey(r)),
       );
-      rows = unsentRows.filter((r) => workOrdersWithUnsent.has(workOrderKey(r)));
+      rows = unsentRows.filter((r) =>
+        workOrdersWithUnsent.has(workOrderKey(r)),
+      );
       rows.sort(
-        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+        (a, b) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       );
     } else {
       if (reportSentFilter === true) {
@@ -401,7 +405,7 @@ router.get("/workorders", async (req, res) => {
         const key = workOrderKey(r);
         const amount =
           reportSentFilter === false
-            ? workOrderAmounts.get(key) ?? 0
+            ? (workOrderAmounts.get(key) ?? 0)
             : lineAmount(r, toNumber);
         const pendingSince = Math.max(
           0,
@@ -579,6 +583,61 @@ router.get("/workorders/by-number/:work_order_number", async (req, res) => {
       .json({ error: "Failed to fetch work order", detail: err.message });
   }
 });
+
+function resolveAnalysisNumberYear(queryYear) {
+  const parsed = Number(queryYear);
+  if (Number.isInteger(parsed) && parsed > 2000 && parsed < 3000) {
+    return parsed;
+  }
+  return new Date().getFullYear();
+}
+
+function maxAnalysisSequenceForYear(analysisNumbers, year) {
+  let maxSequence = 0;
+  const prefix = `${year}-`;
+  for (const raw of analysisNumbers) {
+    const value = typeof raw === "string" ? raw.trim() : "";
+    if (!value.startsWith(prefix)) continue;
+    const suffix = value.slice(prefix.length);
+    if (!/^\d+$/.test(suffix)) continue;
+    const sequence = Number.parseInt(suffix, 10);
+    if (!Number.isNaN(sequence) && sequence > maxSequence) {
+      maxSequence = sequence;
+    }
+  }
+  return maxSequence;
+}
+
+// Global next analysis number (analysis_number is unique across all companies)
+router.get(
+  "/next_analysis_sequence",
+  authorize("sample_checkin"),
+  async (req, res) => {
+    try {
+      const year = resolveAnalysisNumberYear(req.query.year);
+      const prefix = `${year}-`;
+      const rows = await prisma.sample_checkin.findMany({
+        where: { analysis_number: { startsWith: prefix } },
+        select: { analysis_number: true },
+      });
+      const maxSequence = maxAnalysisSequenceForYear(
+        rows.map((row) => row.analysis_number),
+        year,
+      );
+      const nextSequence = maxSequence + 1;
+      return res.json({
+        year,
+        next_sequence: nextSequence,
+        next_analysis_number: `${year}-${String(nextSequence).padStart(5, "0")}`,
+      });
+    } catch (err) {
+      logger.error?.("Failed to resolve next analysis sequence", err);
+      return res
+        .status(500)
+        .json({ error: "Failed to resolve next analysis sequence" });
+    }
+  },
+);
 
 // List sample analysis positions from view
 router.get("/analysis_positions", async (req, res) => {

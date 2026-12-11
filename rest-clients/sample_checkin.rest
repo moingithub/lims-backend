@@ -103,12 +103,12 @@ Content-Type: application/json
   "rushed": false,
   "sampled_by_lab": false,
   "cylinder_id": 1,
-  "cylinder_number": "3001",  
+  "cylinder_number": "3001",
   "analysis_number": "2026-00001",
   "producer": "Demo Producer",
   "well_name": "Well-001",
   "meter_number": "MTR-001",
-  "sample_type": "Spot", 
+  "sample_type": "Spot",
   "flow_rate": "10 scfh",
   "pressure": "100",
   "pressure_unit": "PSIA",
@@ -144,6 +144,44 @@ Content-Type: application/json
   "h2_pop_fee": 500.00,
   "spot_composite_fee": 500.00,
   "status": "Pending"
+}
+
+### Create sample check-in (company 15 / cylinder spot)
+POST {{baseUrl}}/sample_checkin
+Authorization: Bearer {{authToken}}
+Content-Type: application/json
+
+{
+  "company_id": 7,
+  "company_contact_id": 8,
+  "analysis_type_id": 4,
+  "area_id": 4,
+  "customer_cylinder": false,
+  "rushed": false,
+  "sampled_by_lab": false,
+  "cylinder_id": 24,
+  "cylinder_number": "2001",
+  "analysis_number": "2026-00046",
+  "sample_date": "2026-12-10",
+  "producer": "",
+  "well_name": "",
+  "meter_number": "",
+  "sample_type": "Spot",
+  "flow_rate": "",
+  "pressure": "",
+  "pressure_unit": "PSIG",
+  "temperature": "",
+  "field_h2s": 0,
+  "cost_code": "",
+  "amb_temp": "",
+  "sample_time": null,
+  "sampled_by": null,
+  "checkin_type": "Cylinder",
+  "remarks": "",
+  "scanned_tag_image": "",
+  "status": "Pending",
+  "pressure_base_factor": 0.0175,
+  "h2_pop_fee": 0
 }
 
 ### Update sample check-in
