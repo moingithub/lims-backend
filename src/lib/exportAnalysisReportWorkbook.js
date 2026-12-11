@@ -2,7 +2,6 @@ const JSZip = require("jszip");
 const fs = require("fs");
 const path = require("path");
 const { prisma } = require("./common");
-const { formatSampleTime } = require("./buildAnalysisReport");
 
 const TEMPLATE_PATH = path.join(
   __dirname,
@@ -39,7 +38,41 @@ function excelDateSerial(value) {
   return (date.getTime() - Date.UTC(1899, 11, 30)) / 86400000;
 }
 
-/** M-D-YY or M-D-YY H:mm for report cells */
+function pad2(value) {
+  return String(value).padStart(2, "0");
+}
+
+/** MM/DD/YYYY or MM/DD/YYYY HH:mm (24-hour) for report date/time cells */
+function formatReportDateTime(value) {
+  const date = asDate(value);
+  if (!date) return null;
+  const datePart = `${pad2(date.getUTCMonth() + 1)}/${pad2(date.getUTCDate())}/${date.getUTCFullYear()}`;
+  const hours = date.getUTCHours();
+  const minutes = date.getUTCMinutes();
+  if (hours === 0 && minutes === 0) return datePart;
+  return `${datePart} ${pad2(hours)}:${pad2(minutes)}`;
+}
+
+function parseSampleTime24(sampleTime) {
+  if (sampleTime == null || sampleTime === "") return null;
+  const time = String(sampleTime).trim();
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(time);
+  if (!match) return time;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return time;
+  return `${pad2(hours)}:${pad2(minutes)}`;
+}
+
+function formatReportSampleDateTime(sampleDate, sampleTime) {
+  const date = asDate(sampleDate);
+  if (!date) return null;
+  const datePart = `${pad2(date.getUTCMonth() + 1)}/${pad2(date.getUTCDate())}/${date.getUTCFullYear()}`;
+  const timePart = parseSampleTime24(sampleTime);
+  return timePart ? `${datePart} ${timePart}` : datePart;
+}
+
+/** M-D-YY or M-D-YY H:mm for effective-date cells (serial preferred) */
 function formatDisplayDateTime(value) {
   const date = asDate(value);
   if (!date) return null;
@@ -51,27 +84,6 @@ function formatDisplayDateTime(value) {
   const base = `${month}-${day}-${year}`;
   if (hours === 0 && minutes === 0) return base;
   return `${base} ${hours}:${String(minutes).padStart(2, "0")}`;
-}
-
-function formatSampleDateTime(sampleDate, sampleTime) {
-  const date = asDate(sampleDate);
-  if (!date) return null;
-  const month = date.getUTCMonth() + 1;
-  const day = date.getUTCDate();
-  const year = String(date.getUTCFullYear()).slice(-2);
-  const timePart = formatSampleTime(sampleTime);
-  const datePart = `${month}-${day}-${year}`;
-  return timePart ? `${datePart} ${timePart}` : datePart;
-}
-
-function formatAnalyzedDateTime(value) {
-  const date = asDate(value);
-  if (!date) return null;
-  const time =
-    date.getUTCHours() === 0 && date.getUTCMinutes() === 0
-      ? ""
-      : `${date.getUTCHours()}:${String(date.getUTCMinutes()).padStart(2, "0")}`;
-  return formatSampleDateTime(date, time);
 }
 
 function normalizePressureUnit(unit) {
@@ -196,15 +208,13 @@ async function createAnalysisReportWorkbook(
   const measured = checkin.pressure_measured;
   const pressureUnit = normalizePressureUnit(checkin.pressure_unit);
   const method = checkin.analysis_pricing?.analysis_type ?? null;
-  const analyzedOnValue =
-    excelDateSerial(checkin.analyzed_on) ??
-    formatDisplayDateTime(checkin.analyzed_on);
+  const analyzedOnText = formatReportDateTime(checkin.analyzed_on);
 
   const entries = [
     { address: "B7", value: method },
     { address: "B8", value: checkin.analysis_number },
     { address: "B9", value: checkin.cylinder_number },
-    { address: "E7", value: formatAnalyzedDateTime(checkin.analyzed_on) },
+    { address: "E7", value: analyzedOnText },
     { address: "E8", value: checkin.analyzed_by },
     { address: "H7", value: checkin.company?.name },
     { address: "H8", value: checkin.company_contact?.name },
@@ -220,7 +230,7 @@ async function createAnalysisReportWorkbook(
     { address: "B14", value: checkin.well_name },
     { address: "B15", value: checkin.meter_number },
     { address: "B16", value: checkin.instrument },
-    { address: "B17", value: analyzedOnValue },
+    { address: "B17", value: analyzedOnText },
     { address: "B18", value: checkin.remarks },
     { address: "E13", value: asNumber(checkin.pressure) ?? checkin.pressure },
     { address: "F13", value: pressureUnit, optional: true },
@@ -239,7 +249,10 @@ async function createAnalysisReportWorkbook(
     { address: "H13", value: checkin.sampled_by },
     {
       address: "H14",
-      value: formatSampleDateTime(checkin.sample_date, checkin.sample_time),
+      value: formatReportSampleDateTime(
+        checkin.sample_date,
+        checkin.sample_time,
+      ),
     },
     {
       address: "H15",
