@@ -42,11 +42,17 @@ function pad2(value) {
   return String(value).padStart(2, "0");
 }
 
+function formatReportDate(value) {
+  const date = asDate(value);
+  if (!date) return null;
+  return `${pad2(date.getUTCMonth() + 1)}/${pad2(date.getUTCDate())}/${date.getUTCFullYear()}`;
+}
+
 /** MM/DD/YYYY or MM/DD/YYYY HH:mm (24-hour) for report date/time cells */
 function formatReportDateTime(value) {
   const date = asDate(value);
   if (!date) return null;
-  const datePart = `${pad2(date.getUTCMonth() + 1)}/${pad2(date.getUTCDate())}/${date.getUTCFullYear()}`;
+  const datePart = formatReportDate(date);
   const hours = date.getUTCHours();
   const minutes = date.getUTCMinutes();
   if (hours === 0 && minutes === 0) return datePart;
@@ -67,7 +73,7 @@ function parseSampleTime24(sampleTime) {
 function formatReportSampleDateTime(sampleDate, sampleTime) {
   const date = asDate(sampleDate);
   if (!date) return null;
-  const datePart = `${pad2(date.getUTCMonth() + 1)}/${pad2(date.getUTCDate())}/${date.getUTCFullYear()}`;
+  const datePart = formatReportDate(date);
   const timePart = parseSampleTime24(sampleTime);
   return timePart ? `${datePart} ${timePart}` : datePart;
 }
@@ -208,13 +214,14 @@ async function createAnalysisReportWorkbook(
   const measured = checkin.pressure_measured;
   const pressureUnit = normalizePressureUnit(checkin.pressure_unit);
   const method = checkin.analysis_pricing?.analysis_type ?? null;
-  const analyzedOnText = formatReportDateTime(checkin.analyzed_on);
+  const analyzedOnDateTime = formatReportDateTime(checkin.analyzed_on);
+  const analyzedOnDate = formatReportDate(checkin.analyzed_on);
 
   const entries = [
     { address: "B7", value: method },
     { address: "B8", value: checkin.analysis_number },
     { address: "B9", value: checkin.cylinder_number },
-    { address: "E7", value: analyzedOnText },
+    { address: "E7", value: analyzedOnDateTime },
     { address: "E8", value: checkin.analyzed_by },
     { address: "H7", value: checkin.company?.name },
     { address: "H8", value: checkin.company_contact?.name },
@@ -230,7 +237,7 @@ async function createAnalysisReportWorkbook(
     { address: "B14", value: checkin.well_name },
     { address: "B15", value: checkin.meter_number },
     { address: "B16", value: checkin.instrument },
-    { address: "B17", value: analyzedOnText },
+    { address: "B17", value: analyzedOnDate },
     { address: "B18", value: checkin.remarks },
     { address: "E13", value: asNumber(checkin.pressure) ?? checkin.pressure },
     { address: "F13", value: pressureUnit, optional: true },
