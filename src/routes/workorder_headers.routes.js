@@ -1,7 +1,14 @@
 const express = require("express");
 const { prisma, sendDeleteErrorResponse } = require("../lib/common");
 const router = express.Router();
-// router initialization moved to top, remove duplicate
+
+function areaAndContactFromCheckin(row) {
+  if (!row) return { area: null, contact_name: null };
+  return {
+    area: row.company_area?.area ?? null,
+    contact_name: row.company_contact?.name ?? null,
+  };
+}
 
 // Update workorder_header by work_order_number
 router.put("/by-number/:work_order_number", async (req, res) => {
@@ -108,6 +115,7 @@ router.get("/for_invoice", async (req, res) => {
         // Fetch sample_checkin items for this work_order_number
         const items = await prisma.sample_checkin.findMany({
           where: { work_order_number: header.work_order_number },
+          orderBy: [{ created_at: "asc" }, { id: "asc" }],
           select: {
             id: true,
             cylinder_number: true,
@@ -121,6 +129,8 @@ router.get("/for_invoice", async (req, res) => {
             applied_rate: true,
             sample_fee: true,
             h2_pop_fee: true,
+            company_area: { select: { area: true } },
+            company_contact: { select: { name: true } },
             analysis_pricing: {
               select: {
                 analysis_type: true,
@@ -128,6 +138,8 @@ router.get("/for_invoice", async (req, res) => {
             },
           },
         });
+
+        const headerAreaContact = areaAndContactFromCheckin(items[0]);
 
         // Map items to required format
         const mappedItems = items.map((item) => {
@@ -138,6 +150,7 @@ router.get("/for_invoice", async (req, res) => {
           const sampleFee = Number(item.sample_fee || 0);
           const h2PopFee = Number(item.h2_pop_fee || 0);
           const price = effectiveRate + sampleFee + h2PopFee;
+          const { area, contact_name } = areaAndContactFromCheckin(item);
           return {
             id: item.id,
             cylinder_number: item.cylinder_number,
@@ -146,6 +159,8 @@ router.get("/for_invoice", async (req, res) => {
             meter_number: item.meter_number,
             well_name: item.well_name,
             rushed: Boolean(item.rushed),
+            area,
+            contact_name,
             price,
           };
         });
@@ -162,6 +177,8 @@ router.get("/for_invoice", async (req, res) => {
           work_order_number: header.work_order_number,
           company_id: header.company_id,
           company_name: header.company?.name || null,
+          area: headerAreaContact.area,
+          contact_name: headerAreaContact.contact_name,
           date: header.work_order_date
             ? header.work_order_date.toISOString().split("T")[0]
             : null,
