@@ -6,16 +6,14 @@ const { prisma, prismaErrorDetail, buildAnalysisReportDownloadFileName } = requi
 const {
   createAnalysisReportWorkbook,
 } = require("../lib/exportAnalysisReportWorkbook");
+const {
+  resolveReportTemplatePath,
+  findReportTemplateForGenerate,
+} = require("../lib/reportTemplates");
 const authorize = require("../middleware/authorize");
 const logger = require("../lib/logger");
 
 const router = express.Router();
-const TEMPLATE_DIRECTORY = path.resolve(
-  __dirname,
-  "..",
-  "..",
-  "report_templates",
-);
 const EXCEL_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const CUSTOMER_REPORT_UPLOAD_DIR = path.resolve(
@@ -588,15 +586,6 @@ router.post("/", authorize("sample_checkin"), async (req, res) => {
     return res.status(400).json({ error: "Invalid sample_checkin" });
   }
 
-  const templateName = req.body?.report_template_name;
-  if (
-    typeof templateName !== "string" ||
-    !templateName.trim() ||
-    path.basename(templateName) !== templateName
-  ) {
-    return res.status(400).json({ error: "Invalid report_template_name" });
-  }
-
   try {
     const access = await assertSampleCheckinAccess(req, sampleCheckinId, {
       analysis_number: true,
@@ -609,13 +598,21 @@ router.post("/", authorize("sample_checkin"), async (req, res) => {
     }
     const existing = access.existing;
 
-    const templatePath = path.join(TEMPLATE_DIRECTORY, templateName);
-    const resolvedTemplatePath = path.resolve(templatePath);
-    if (
-      path.dirname(resolvedTemplatePath) !== TEMPLATE_DIRECTORY ||
-      path.extname(templateName).toLowerCase() !== ".xlsx"
-    ) {
-      return res.status(400).json({ error: "Invalid report_template_name" });
+    const resolved = await findReportTemplateForGenerate({
+      reportTemplateId: req.body?.report_template_id,
+      reportTemplateName: req.body?.report_template_name,
+    });
+    if (resolved.error) {
+      return res.status(resolved.error.status).json(resolved.error.body);
+    }
+    const template = resolved.template;
+    if (template.active === false) {
+      return res.status(400).json({ error: "Report template is inactive" });
+    }
+
+    const resolvedTemplatePath = resolveReportTemplatePath(template);
+    if (!resolvedTemplatePath) {
+      return res.status(400).json({ error: "Invalid report template file" });
     }
 
     try {
@@ -646,7 +643,8 @@ router.post("/", authorize("sample_checkin"), async (req, res) => {
       code: err?.code,
       meta: err?.meta,
       sampleCheckinId,
-      templateName,
+      reportTemplateId: req.body?.report_template_id,
+      templateName: req.body?.report_template_name,
     });
     const message = err?.message || "";
     if (/Cell [A-Z]+\d+ not found/i.test(message)) {

@@ -122,6 +122,9 @@ function clearAdminRoleCache() {
 function resolveJwtSecret() {
   const configured = process.env.JWT_SECRET;
   if (configured && String(configured).trim()) return String(configured).trim();
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("JWT_SECRET must be set in production");
+  }
   return "dev-secret-change-me";
 }
 

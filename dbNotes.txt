@@ -85,3 +85,18 @@ npx prisma migrate deploy # To apply migrations in production
 ---
 If API is using a stale generated Prisma Client
 npx prisma generate
+
+---
+Production API env (see .env.example):
+  NODE_ENV=production
+  JWT_SECRET=... (required)
+  CORS_ORIGIN=https://lims.nattygaslab.com  (comma-separated if multiple)
+  npm start  (not nodemon)
+
+Upload folders on server (gitignored — copy/move on deploy):
+  uploads/ocr          → rename to uploads/tag_images
+  uploads/report_templates   — Excel catalog files + DB report_templates rows
+  uploads/customer_reports
+
+After DB backup: npx prisma migrate deploy (includes tag_images path rewrite).
+Legacy /api/uploads/ocr URLs still work until you remove that route.

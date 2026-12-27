@@ -1,16 +1,33 @@
-### OCR Image Upload
-POST {{baseUrl}}/ocr/upload
+### Legacy Tesseract OCR (sample check-in)
+POST {{baseUrl}}/sample_checkin/ocr
 Authorization: Bearer {{authToken}}
-Content-Type: multipart/form-data
+Content-Type: multipart/form-data; boundary=----FormBoundary
 
--- Use your REST client UI to attach the file under field name `image` --
+------FormBoundary
+Content-Disposition: form-data; name="file"; filename="tag.jpg"
+Content-Type: image/jpeg
 
-# Example response:
+< E:/LIMS/lims-backend/uploads/tag_images/1796780779420-1124.jpg
+
+------FormBoundary--
+
+### Gemini OCR (used by frontend)
+POST {{baseUrl}}/sample_checkin/ocr_ai
+Authorization: Bearer {{authToken}}
+Content-Type: multipart/form-data; boundary=----FormBoundary
+
+------FormBoundary
+Content-Disposition: form-data; name="file"; filename="tag.jpg"
+Content-Type: image/jpeg
+
+< E:/LIMS/lims-backend/uploads/tag_images/1796780779420-1124.jpg
+
+------FormBoundary--
+
+# Example success body (ocr_ai):
 # {
-#   "success": true,
-#   "message": "File uploaded successfully",
-#   "filePath": "uploads/ocr/1680606931221_my_image.png",
-#   "originalName": "my_image.png",
-#   "mimeType": "image/png",
-#   "size": 12345
+#   "message": "File received and OCR processed",
+#   "path": "/api/uploads/tag_images/1680606931221_my_image.png",
+#   "filename": "1680606931221_my_image.png",
+#   "data": { ... }
 # }

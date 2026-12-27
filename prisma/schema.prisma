@@ -31,6 +31,7 @@ model users {
   roleModules          role_modules[]
   roles                roles[]
   sampleCheckins       sample_checkin[]
+  reportTemplates      report_templates[]
   company              companies?               @relation("CompanyUsers", fields: [company_id], references: [id])
   role                 roles?                   @relation("RoleUsers", fields: [role_id], references: [id])
   created_by           users?                   @relation("UserCreatedBy", fields: [created_by_id], references: [id], onDelete: Restrict)
@@ -498,6 +499,21 @@ view invoice_list {
   invoice_number String?
   amount         Decimal?  @db.Decimal(12, 2)
   payment_status String?
+}
+
+model report_templates {
+  id                 Int      @id @default(autoincrement())
+  name               String   @unique
+  original_file_name String   @unique
+  stored_file_name   String   @unique
+  active             Boolean  @default(true)
+  created_by_id      Int?
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+  created_by         users?   @relation(fields: [created_by_id], references: [id], onDelete: Restrict)
+
+  @@index([created_by_id])
+  @@index([active])
 }
 
 view sample_analysis_position {

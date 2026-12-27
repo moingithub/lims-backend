@@ -1,15 +1,39 @@
 const JSZip = require("jszip");
 const fs = require("fs");
-const path = require("path");
 const { prisma } = require("./common");
 
-const TEMPLATE_PATH = path.join(
-  __dirname,
-  "..",
-  "..",
-  "report_templates",
-  "Import Report Template-V2.xlsx",
-);
+const REQUIRED_REPORT_CELL_ADDRESSES = [
+  "B7",
+  "B8",
+  "B9",
+  "E7",
+  "E8",
+  "H7",
+  "H8",
+  "H9",
+  "H10",
+  "B13",
+  "B14",
+  "B15",
+  "B16",
+  "B17",
+  "B18",
+  "E13",
+  "E14",
+  "E15",
+  "E16",
+  "E17",
+  "E19",
+  "H13",
+  "H14",
+  "H15",
+  "H16",
+  "H17",
+  "H19",
+  "B21",
+];
+
+const OPTIONAL_REPORT_CELL_ADDRESSES = ["F13", "F17"];
 
 function asDate(value) {
   if (value == null || value === "") return null;
@@ -183,8 +207,11 @@ function applyCellUpdates(xml, sharedStrings, entries) {
 
 async function createAnalysisReportWorkbook(
   sampleCheckinId,
-  { templatePath = TEMPLATE_PATH } = {},
+  { templatePath } = {},
 ) {
+  if (!templatePath) {
+    throw new Error("templatePath is required");
+  }
   const checkin = await prisma.sample_checkin.findUnique({
     where: { id: sampleCheckinId },
     include: {
@@ -304,6 +331,7 @@ async function createAnalysisReportWorkbook(
 }
 
 module.exports = {
-  TEMPLATE_PATH,
+  REQUIRED_REPORT_CELL_ADDRESSES,
+  OPTIONAL_REPORT_CELL_ADDRESSES,
   createAnalysisReportWorkbook,
 };

@@ -1,0 +1,45 @@
+### List active report templates
+GET {{baseUrl}}/report_templates
+Authorization: Bearer {{authToken}}
+
+### List report templates including inactive
+GET {{baseUrl}}/report_templates?include_inactive=true
+Authorization: Bearer {{authToken}}
+
+### Get report template by id
+GET {{baseUrl}}/report_templates/1
+Authorization: Bearer {{authToken}}
+
+### Download blank report template
+GET {{baseUrl}}/report_templates/1/download
+Authorization: Bearer {{authToken}}
+
+### Upload report template (.xlsx). Field name must be "file". Optional form field: name
+POST {{baseUrl}}/report_templates
+Authorization: Bearer {{authToken}}
+Content-Type: multipart/form-data; boundary=----FormBoundary
+
+------FormBoundary
+Content-Disposition: form-data; name="name"
+
+GA 2261 Report Release 2.1
+------FormBoundary
+Content-Disposition: form-data; name="file"; filename="GA 2261 Report Release 2.1.xlsx"
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+
+< E:/LIMS/lims-backend/uploads/report_templates/GA 2261 Report Release 2.1.xlsx
+------FormBoundary--
+
+### Rename or deactivate a report template
+PATCH {{baseUrl}}/report_templates/3
+Authorization: Bearer {{authToken}}
+Content-Type: application/json
+
+{
+  "name": "GA 2261 Report Release 2.1",
+  "active": true
+}
+
+### Delete a report template
+DELETE {{baseUrl}}/report_templates/6
+Authorization: Bearer {{authToken}}

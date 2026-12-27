@@ -350,6 +350,16 @@ async function createDefaultModulesIfEmpty(createdByUserId = 1) {
 }
 
 async function main() {
+  if (
+    process.env.NODE_ENV === "production" &&
+    !String(process.env.ADMIN_PASSWORD || "").trim()
+  ) {
+    console.error(
+      "Refusing to seed in production without a non-empty ADMIN_PASSWORD.",
+    );
+    process.exit(1);
+  }
+
   console.log("Seeding database with default admin user...");
 
   // ensure the three fixed roles exist

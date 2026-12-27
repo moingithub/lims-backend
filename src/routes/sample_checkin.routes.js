@@ -8,6 +8,10 @@ const { runGeminiOcr } = require("../lib/geminiocr"); // adjust path as needed
 const {
   createAnalysisReportWorkbook,
 } = require("../lib/exportAnalysisReportWorkbook");
+const {
+  findDefaultActiveReportTemplate,
+  resolveReportTemplatePath,
+} = require("../lib/reportTemplates");
 
 const {
   prisma,
@@ -20,6 +24,17 @@ const {
 const authorize = require("../middleware/authorize");
 const logger = require("../lib/logger");
 const { error } = require("console");
+
+const TAG_IMAGE_UPLOAD_DIRECTORY = path.resolve(
+  __dirname,
+  "..",
+  "..",
+  "uploads",
+  "tag_images",
+);
+if (!fs.existsSync(TAG_IMAGE_UPLOAD_DIRECTORY)) {
+  fs.mkdirSync(TAG_IMAGE_UPLOAD_DIRECTORY, { recursive: true });
+}
 
 function parseOptionalFloat(value) {
   if (value === undefined || value === null || value === "") return null;
@@ -84,7 +99,7 @@ function parseOptionalDate(value, fieldName = "sample_date") {
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: "uploads/ocr",
+    destination: TAG_IMAGE_UPLOAD_DIRECTORY,
     filename: (req, file, cb) => {
       cb(null, `${Date.now()}-${file.originalname}`);
     },
@@ -117,8 +132,6 @@ router.post("/ocr", upload.single("file"), async (req, res) => {
       data: { text },
     } = await Tesseract.recognize(filePath, "eng");
 
-    console.log("OCR Text:", text);
-
     return res.json({
       message: "File received and OCR processed",
       path: filePath,
@@ -146,7 +159,7 @@ router.post("/ocr_ai", upload.single("file"), async (req, res) => {
     // Resolve file path and name details
     const filePath = path.resolve(req.file.path);
     const filename = path.basename(filePath);
-    const apiPath = `/api/uploads/ocr/${filename}`;
+    const apiPath = `/api/uploads/tag_images/${filename}`;
 
     // Read file from disk into buffer since multer is using diskStorage
     const fileBuffer = fs.readFileSync(req.file.path);
@@ -757,7 +770,18 @@ router.get("/:sampleCheckinId/analysis-report/download", async (req, res) => {
       }
     }
 
-    const workbookBuffer = await createAnalysisReportWorkbook(sampleCheckinId);
+    const template = await findDefaultActiveReportTemplate();
+    if (!template) {
+      return res.status(404).json({ error: "No active report template found" });
+    }
+    const templatePath = resolveReportTemplatePath(template);
+    if (!templatePath) {
+      return res.status(404).json({ error: "Report template file not found" });
+    }
+
+    const workbookBuffer = await createAnalysisReportWorkbook(sampleCheckinId, {
+      templatePath,
+    });
     const fileName = buildAnalysisReportDownloadFileName(existing);
     res.set({
       "Content-Type":

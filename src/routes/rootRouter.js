@@ -19,6 +19,7 @@ const invoicesRouter = require("./invoices.routes");
 const gasComponentMasterRouter = require("./gas_component_master.routes");
 const analysisReportsRouter = require("./analysis_reports.routes");
 const reportFilesRouter = require("./report_files.routes");
+const reportTemplatesRouter = require("./report_templates.routes");
 const jwtAuth = require("../middleware/jwtAuth");
 const authorize = require("../middleware/authorize");
 
@@ -28,12 +29,19 @@ router.get("/", (req, res) => {
   res.json({ message: "LIMS API is running", version: "1.0.0" });
 });
 
-// Serve uploaded OCR files directly at /api/uploads/ocr (authenticated only)
-router.use(
-  "/uploads/ocr",
-  jwtAuth,
-  express.static(path.join(__dirname, "..", "..", "uploads", "ocr")),
+const tagImagesDirectory = path.join(
+  __dirname,
+  "..",
+  "..",
+  "uploads",
+  "tag_images",
 );
+
+// Serve uploaded tag images at /api/uploads/tag_images (authenticated only)
+router.use("/uploads/tag_images", jwtAuth, express.static(tagImagesDirectory));
+
+// Previously stored check-in paths used /api/uploads/ocr; keep serving those URLs.
+router.use("/uploads/ocr", jwtAuth, express.static(tagImagesDirectory));
 
 // Customer-delivered analysis reports (.xlsx) at /api/uploads/customer_reports
 router.use(
@@ -65,6 +73,7 @@ router.use("/invoices", jwtAuth, invoicesRouter);
 router.use("/gas_component_master", jwtAuth, gasComponentMasterRouter);
 router.use("/analysis_reports", jwtAuth, analysisReportsRouter);
 router.use("/report_files", jwtAuth, reportFilesRouter);
+router.use("/report_templates", jwtAuth, reportTemplatesRouter);
 router.use("/auth", authRouter);
 
 module.exports = router;

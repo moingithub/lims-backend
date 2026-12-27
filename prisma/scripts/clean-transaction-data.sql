@@ -16,7 +16,7 @@
 --   users, roles, modules, role_modules, companies, company_areas,
 --   company_contacts, cylinders (rows), analysis_pricing, gas_component_master
 --
--- Files on disk (uploads/ocr, import files) are NOT removed by this script.
+-- Files on disk (uploads/tag_images, import files) are NOT removed by this script.
 --
 -- How to run (same psql session; both lines required):
 --   SET lims.allow_clean_transaction_data = 'yes';

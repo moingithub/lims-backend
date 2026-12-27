@@ -70,8 +70,8 @@ Authorization: Bearer {{authToken}}
 # Content-Disposition: form-data; name="file"; filename="ORC-Image.PNG"
 # Content-Type: image/png
 
-# # < D:\Projects\LIMS-Backend\uploads\ocr\1777547931002-Sample-ORC-Image.PNG
-# < D:\Projects\LIMS-Backend\uploads/ocr/IMG_8504.jpeg
+# # < E:/LIMS/lims-backend/uploads/tag_images/1777547931002-Sample-ORC-Image.PNG
+# < E:/LIMS/lims-backend/uploads/tag_images/1796780779420-1124.jpg
 
 # ------FormBoundary--
 
@@ -84,7 +84,7 @@ Content-Type: multipart/form-data; boundary=----FormBoundary
 Content-Disposition: form-data; name="file"; filename="ORC-Image.PNG"
 Content-Type: image/png
 
-< D:\Projects\LIMS-Backend\uploads/ocr/IMG_8504.jpeg
+< E:/LIMS/lims-backend/uploads/tag_images/1796780779420-1124.jpg
 
 ------FormBoundary--
 
