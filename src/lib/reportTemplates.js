@@ -5,6 +5,7 @@ const { prisma } = require("./common");
 const {
   REQUIRED_REPORT_CELL_ADDRESSES,
 } = require("./exportAnalysisReportWorkbook");
+const { loadReportWorksheetFromZip } = require("./workbookReportSheet");
 
 const UPLOAD_TEMPLATE_DIRECTORY = path.resolve(
   __dirname,
@@ -53,22 +54,14 @@ async function validateReportTemplateFile(filePath) {
     throw error;
   }
 
-  const sheetFile = zip.file("xl/worksheets/sheet2.xml");
   const sharedStringsFile = zip.file("xl/sharedStrings.xml");
-  if (!sheetFile) {
-    const error = new Error(
-      "Report template must contain a second worksheet (Report sheet)",
-    );
-    error.status = 400;
-    throw error;
-  }
   if (!sharedStringsFile) {
     const error = new Error("Report template is missing shared strings");
     error.status = 400;
     throw error;
   }
 
-  const xml = await sheetFile.async("string");
+  const { xml } = await loadReportWorksheetFromZip(zip);
   const missing = REQUIRED_REPORT_CELL_ADDRESSES.filter(
     (address) => xml.indexOf(`r="${address}"`) < 0,
   );

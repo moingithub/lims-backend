@@ -1,6 +1,7 @@
 const JSZip = require("jszip");
 const fs = require("fs");
 const { prisma } = require("./common");
+const { loadReportWorksheetFromZip } = require("./workbookReportSheet");
 
 const REQUIRED_REPORT_CELL_ADDRESSES = [
   "B7",
@@ -189,6 +190,34 @@ function addSharedString(xml, value) {
   };
 }
 
+/** Force Excel to recalculate formulas (e.g. Report C25 → 'C6+ H2S'!D7 → … → Report H17) on open. */
+function ensureFullCalcOnLoad(workbookXml) {
+  const injectAttrs = (attrs) => {
+    let next = attrs;
+    if (/\bfullCalcOnLoad=/.test(next)) {
+      next = next.replace(/fullCalcOnLoad="[^"]*"/, 'fullCalcOnLoad="1"');
+    } else {
+      next += ' fullCalcOnLoad="1"';
+    }
+    if (!/\bcalcMode=/.test(next)) {
+      next += ' calcMode="auto"';
+    }
+    return next;
+  };
+
+  if (/<calcPr\b/.test(workbookXml)) {
+    return workbookXml.replace(
+      /<calcPr\b([^>]*)(?:\/>|><\/calcPr>)/,
+      (_match, attrs) => `<calcPr${injectAttrs(attrs)}/>`,
+    );
+  }
+
+  return workbookXml.replace(
+    "</sheets>",
+    '</sheets><calcPr calcId="191029" fullCalcOnLoad="1" calcMode="auto"/>',
+  );
+}
+
 function applyCellUpdates(xml, sharedStrings, entries) {
   for (const { address, value, optional } of entries) {
     const write = (x, v, idx) =>
@@ -222,16 +251,10 @@ async function createAnalysisReportWorkbook(
   });
   if (!checkin) return null;
 
-  let reportXml = await JSZip.loadAsync(
-    await fs.promises.readFile(templatePath),
-  ).then((zip) =>
-    zip
-      .file("xl/worksheets/sheet2.xml")
-      .async("string")
-      .then((xml) => ({ zip, xml })),
-  );
-  let { zip, xml } = reportXml;
-  let sharedStrings = await zip.file("xl/sharedStrings.xml").async("string");
+  const zip = await JSZip.loadAsync(await fs.promises.readFile(templatePath));
+  const { zipPath: reportSheetZipPath, xml: reportSheetXml } =
+    await loadReportWorksheetFromZip(zip);
+  const sharedStrings = await zip.file("xl/sharedStrings.xml").async("string");
 
   const addressLines = String(checkin.company?.billing_address || "")
     .split(",")
@@ -304,10 +327,18 @@ async function createAnalysisReportWorkbook(
     { address: "B21", value: checkin.base_condition },
   ];
 
-  ({ xml, sharedStrings } = applyCellUpdates(xml, sharedStrings, entries));
+  const updatedSheet = applyCellUpdates(
+    reportSheetXml,
+    sharedStrings,
+    entries,
+  );
 
-  zip.file("xl/worksheets/sheet2.xml", xml);
-  zip.file("xl/sharedStrings.xml", sharedStrings);
+  zip.file(reportSheetZipPath, updatedSheet.xml);
+  zip.file("xl/sharedStrings.xml", updatedSheet.sharedStrings);
+
+  const workbookXml = await zip.file("xl/workbook.xml").async("string");
+  zip.file("xl/workbook.xml", ensureFullCalcOnLoad(workbookXml));
+
   const workbookRelationships = await zip
     .file("xl/_rels/workbook.xml.rels")
     .async("string");
